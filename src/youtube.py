@@ -94,7 +94,7 @@ def upload_video(
     body = {
         "snippet": {
             "title": title[:100],
-            "description": description[:5000],
+            "description": description,
             "tags": tags[:30],
             "categoryId": category_id,
         },
@@ -108,7 +108,7 @@ def upload_video(
         str(video_path),
         mimetype="video/mp4",
         resumable=True,
-        chunksize=256 * 1024,
+        chunksize=8 * 1024 * 1024,
     )
 
     request = youtube.videos().insert(

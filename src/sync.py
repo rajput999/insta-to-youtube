@@ -12,7 +12,18 @@ from .instagram import (
     fetch_reels,
 )
 from .instagram_graph import fetch_reels_official, fetch_reels_unified
-from .state import add_synced_reel, get_synced_shortcodes, load_state, save_state
+from .state import (
+    MAX_DOWNLOAD_ATTEMPTS,
+    add_failed_attempt,
+    add_skipped_reel,
+    add_synced_reel,
+    get_failed_attempts,
+    get_skipped_shortcodes,
+    get_synced_shortcodes,
+    heartbeat_due,
+    load_state,
+    save_state,
+)
 from .youtube import assert_expected_channel, get_authenticated_service, upload_video
 
 logger = logging.getLogger(__name__)
@@ -33,6 +44,12 @@ def run_sync(config: AppConfig) -> int:
     state = load_state(config.sync.data_dir)
     synced = get_synced_shortcodes(state)
     logger.info(f"Already synced: {len(synced)} reels")
+    done = synced | get_skipped_shortcodes(state)
+
+    # Ask for extra Reels to make up for the ones that keep failing, so that a few
+    # broken Reels can never block newer ones.
+    failed_attempts = get_failed_attempts(state)
+    fetch_limit = config.instagram.max_reels_per_run + len(failed_attempts)
 
     # Prefer the official, professional-account API when its token is configured.
     official_token = os.environ.get("IG_ACCESS_TOKEN", "").strip()
@@ -41,9 +58,9 @@ def run_sync(config: AppConfig) -> int:
         logger.info("Using official Meta API with Unified Login")
         reels = fetch_reels_unified(
             username=username,
-            max_count=config.instagram.max_reels_per_run,
+            max_count=fetch_limit,
             max_duration=config.instagram.max_duration,
-            already_synced=synced,
+            already_synced=done,
             since_date=config.instagram.since_date,
             access_token=official_token,
             account_id=unified_account_id,
@@ -52,9 +69,9 @@ def run_sync(config: AppConfig) -> int:
         logger.info("Using official Instagram API with legacy Instagram Login")
         reels = fetch_reels_official(
             username=username,
-            max_count=config.instagram.max_reels_per_run,
+            max_count=fetch_limit,
             max_duration=config.instagram.max_duration,
-            already_synced=synced,
+            already_synced=done,
             since_date=config.instagram.since_date,
             access_token=official_token,
         )
@@ -62,16 +79,20 @@ def run_sync(config: AppConfig) -> int:
         logger.info("Using legacy unofficial Instagram API (may return HTTP 429)")
         reels = fetch_reels(
             username=username,
-            max_count=config.instagram.max_reels_per_run,
+            max_count=fetch_limit,
             max_duration=config.instagram.max_duration,
-            already_synced=synced,
+            already_synced=done,
             since_date=config.instagram.since_date,
         )
+    # Never-failed Reels first (oldest first), then the ones being retried.
+    reels.sort(key=lambda r: (failed_attempts.get(r.shortcode, 0), r.date))
+    reels = reels[: config.instagram.max_reels_per_run]
     logger.info(f"Found {len(reels)} new reels to sync")
 
     if not reels:
         logger.info("Nothing to sync")
-        save_state(config.sync.data_dir, state)
+        if heartbeat_due(state):
+            save_state(config.sync.data_dir, state)
         return 0
 
     # Set up YouTube and verify the exact intended channel before writing videos.
@@ -87,11 +108,14 @@ def run_sync(config: AppConfig) -> int:
     failed_count = 0
 
     for reel in reels:
+        downloading = False
         try:
             logger.info(f"Processing reel {reel.shortcode} ({reel.duration}s)")
 
             # Download
+            downloading = True
             video_path = download_reel(reel, download_dir)
+            downloading = False
 
             # The official media API does not expose duration; check the video after download.
             if config.instagram.max_duration > 0 and reel.duration <= 0:
@@ -113,12 +137,14 @@ def run_sync(config: AppConfig) -> int:
                         reel.shortcode, duration, config.instagram.max_duration,
                     )
                     video_path.unlink(missing_ok=True)
+                    add_skipped_reel(state, reel.shortcode, f"longer than {config.instagram.max_duration} seconds")
+                    save_state(config.sync.data_dir, state)
                     continue
 
             # Build metadata
             title = _build_title(reel.caption, config.youtube)
             description = _build_description(reel.caption, config.youtube)
-            tags = reel.hashtags[:30] if reel.hashtags else []
+            tags = _build_tags(reel.hashtags)
 
             # Upload
             yt_id = upload_video(
@@ -134,6 +160,7 @@ def run_sync(config: AppConfig) -> int:
 
             # Record
             add_synced_reel(state, reel.shortcode, yt_id, title)
+            save_state(config.sync.data_dir, state)  # at once, so it is never uploaded twice
             synced_count += 1
             logger.info(f"Synced: {reel.shortcode} -> https://youtube.com/shorts/{yt_id}")
 
@@ -143,9 +170,12 @@ def run_sync(config: AppConfig) -> int:
         except Exception:
             failed_count += 1
             logger.exception(f"Failed to sync reel {reel.shortcode}")
-
-    # Save state
-    save_state(config.sync.data_dir, state)
+            attempts = add_failed_attempt(state, reel.shortcode)
+            # Upload problems (daily limit, expired token) are fixable: never give up on those.
+            if downloading and attempts >= MAX_DOWNLOAD_ATTEMPTS:
+                logger.error(f"Giving up on {reel.shortcode} after {attempts} attempts")
+                add_skipped_reel(state, reel.shortcode, "video could not be downloaded")
+            save_state(config.sync.data_dir, state)
 
     # Clean up downloads dir
     if download_dir.exists():
@@ -162,13 +192,36 @@ def _build_title(caption: str, yt_config) -> str:
     first_line = caption.split("\n")[0] if caption else "Short"
     # Strip hashtags from title
     title = " ".join(w for w in first_line.split() if not w.startswith("#"))
-    title = title.strip() or "Short"
+    title = _without_angle_brackets(title).strip() or "Short"
     title = f"{yt_config.title_prefix}{title}{yt_config.title_suffix}"
     return title[:100]
 
 
 def _build_description(caption: str, yt_config) -> str:
     """Build YouTube description from Instagram caption."""
-    desc = caption or ""
-    desc += yt_config.description_suffix
-    return desc[:5000]
+    suffix = yt_config.description_suffix
+    # YouTube's limit is 5000 bytes, not characters: Hindi letters and emoji use 3-4 each.
+    room = max(0, 5000 - len(suffix.encode("utf-8")))
+    text = _without_angle_brackets(caption or "")
+    text = text.encode("utf-8")[:room].decode("utf-8", errors="ignore")
+    return text + suffix
+
+
+def _build_tags(hashtags: list[str]) -> list[str]:
+    """Keep tags within YouTube's 500-character total."""
+    tags: list[str] = []
+    used = 0
+    for tag in hashtags:
+        tag = _without_angle_brackets(tag).strip("#, ")
+        if not tag or tag in tags:
+            continue
+        if len(tags) >= 30 or used + len(tag) + 1 > 450:
+            break
+        tags.append(tag)
+        used += len(tag) + 1
+    return tags
+
+
+def _without_angle_brackets(text: str) -> str:
+    """YouTube rejects uploads that have < or > in the text."""
+    return text.replace("<", "").replace(">", "")

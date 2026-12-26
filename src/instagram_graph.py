@@ -67,7 +67,7 @@ def fetch_reels_official(
     session = requests.Session()
     session.headers.update({
         "Authorization": f"Bearer {access_token}",
-        "User-Agent": "LIMIAR-LAB-Instoob/1.0",
+        "User-Agent": "Instoob/1.0",
     })
 
     profile = _get_json(session, f"{GRAPH_API}/me", {"fields": "id,username"})
@@ -170,7 +170,7 @@ def fetch_reels_unified(
     session = requests.Session()
     session.headers.update({
         "Authorization": f"Bearer {access_token}",
-        "User-Agent": "LIMIAR-LAB-Instoob/1.0",
+        "User-Agent": "Instoob/1.0",
     })
 
     profile = _get_json(

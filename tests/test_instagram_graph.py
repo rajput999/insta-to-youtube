@@ -30,7 +30,7 @@ class FakeSession:
 class InstagramGraphTests(unittest.TestCase):
     def _fetch(self, responses, **overrides):
         options = {
-            "username": "vik_limiarlab",
+            "username": "test_account",
             "max_count": 1,
             "max_duration": 180,
             "already_synced": set(),
@@ -43,7 +43,7 @@ class InstagramGraphTests(unittest.TestCase):
 
     def test_only_own_reels_oldest_first_and_no_duplicates(self):
         responses = [
-            FakeResponse({"id": "42", "username": "vik_limiarlab"}),
+            FakeResponse({"id": "42", "username": "test_account"}),
             FakeResponse({"data": [
                 {"shortcode": "NEW", "media_type": "VIDEO",
                  "permalink": "https://www.instagram.com/reel/NEW/",
@@ -63,7 +63,7 @@ class InstagramGraphTests(unittest.TestCase):
 
     def test_wrong_account_rejected(self):
         with self.assertRaisesRegex(InstagramAPIError, "different account"):
-            self._fetch([FakeResponse({"id": "42", "username": "not_the_lab"})])
+            self._fetch([FakeResponse({"id": "42", "username": "other_account"})])
 
     def test_graph_api_http_error_exposed(self):
         with self.assertRaisesRegex(InstagramAPIError, "HTTP 429"):
@@ -74,7 +74,7 @@ class InstagramGraphTests(unittest.TestCase):
 class InstagramUnifiedTests(unittest.TestCase):
     def _fetch(self, responses, **overrides):
         options = {
-            "username": "vik_limiarlab",
+            "username": "test_account",
             "max_count": 1,
             "max_duration": 180,
             "already_synced": set(),
@@ -90,11 +90,11 @@ class InstagramUnifiedTests(unittest.TestCase):
 
     def test_unified_login_fetches_reel_and_skips_photo(self):
         responses = [
-            FakeResponse({"id": "123456789", "username": "vik_limiarlab"}),
+            FakeResponse({"id": "123456789", "username": "test_account"}),
             FakeResponse({"data": [
                 {"shortcode": "NEW", "media_type": "VIDEO", "media_product_type": "REELS",
                  "permalink": "https://www.instagram.com/reel/NEW/",
-                 "timestamp": "2026-11-16T10:00:00Z", "caption": "New reel #LimiarLab",
+                 "timestamp": "2026-11-16T10:00:00Z", "caption": "New reel #TestTag",
                  "media_url": "https://cdn.example.com/reel.mp4"},
                 {"shortcode": "IMG", "media_type": "IMAGE", "media_product_type": "FEED",
                  "permalink": "https://www.instagram.com/p/IMG/",
@@ -103,7 +103,7 @@ class InstagramUnifiedTests(unittest.TestCase):
         ]
         reels = self._fetch(responses)
         self.assertEqual([r.shortcode for r in reels], ["NEW"])
-        self.assertEqual(reels[0].hashtags, ["LimiarLab"])
+        self.assertEqual(reels[0].hashtags, ["TestTag"])
 
     def test_unified_login_rejects_wrong_username(self):
         with self.assertRaisesRegex(InstagramAPIError, "does not resolve"):

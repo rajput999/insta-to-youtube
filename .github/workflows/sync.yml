@@ -1,9 +1,9 @@
-name: LIMIAR LAB - Reels to Shorts
+name: Reels to Shorts
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 */6 * * *" # Every 6 hours (UTC), avoiding top-of-hour congestion
+    - cron: "17,47 * * * *" # Every 30 minutes; GitHub may start it late
 
 permissions:
   contents: write
@@ -18,7 +18,7 @@ jobs:
     # Scheduled runs stay disabled until SYNC_ENABLED=true is set in Actions variables.
     if: ${{ github.event_name == 'workflow_dispatch' || vars.SYNC_ENABLED == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Check required secrets
         env:
@@ -45,6 +45,7 @@ jobs:
           fi
 
       - name: Checkout repository
+        id: checkout
         uses: actions/checkout@v4
         with:
           persist-credentials: true
@@ -67,7 +68,7 @@ jobs:
           command -v ffprobe
           ffprobe -version | head -n 1
 
-      - name: Sync Instagram Reels to private YouTube Shorts
+      - name: Sync Instagram Reels to YouTube Shorts
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
@@ -78,12 +79,22 @@ jobs:
           YOUTUBE_EXPECTED_CHANNEL_ID: ${{ vars.YOUTUBE_EXPECTED_CHANNEL_ID }}
         run: python main.py sync
 
+      # Runs even if the step above failed or timed out. Otherwise Reels that were
+      # already uploaded would be forgotten and uploaded again.
       - name: Commit sync state
+        if: ${{ always() && steps.checkout.outcome == 'success' }}
         run: |
           git config user.name "instoob-bot"
           git config user.email "instoob-bot@users.noreply.github.com"
           git add data/synced.json
           if ! git diff --staged --quiet; then
-            git commit -m "sync: update LIMIAR LAB reel history [skip ci]"
-            git push
+            git commit -m "sync: update reel history [skip ci]"
+            for attempt in 1 2 3; do
+              if git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"; then
+                exit 0
+              fi
+              sleep 5
+            done
+            echo "::error::Could not save the reel history"
+            exit 1
           fi
