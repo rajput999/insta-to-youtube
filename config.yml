@@ -3,11 +3,11 @@ instagram:
   username: "rajput999"
   max_reels_per_run: 5
   max_duration: 180         # Seconds. Longer videos are not Shorts, so they are skipped.
-  since_date: "2026-12-26"  # Older Reels are ignored
+  since_date: "2026-12-01"  # Older Reels are ignored
 
 youtube:
   category_id: "22"         # 22 = People & Blogs
-  privacy_status: "private" # Change to "public" after the first test works
+  privacy_status: "public"  # public, unlisted or private
   default_language: "en"
   title_prefix: ""
   title_suffix: ""
