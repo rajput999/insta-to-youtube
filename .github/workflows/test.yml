@@ -1,4 +1,4 @@
-name: Instoob offline checks
+name: Offline checks
 
 on:
   push:

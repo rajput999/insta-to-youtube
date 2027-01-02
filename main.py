@@ -1,4 +1,4 @@
-"""Instoob: Instagram Reels to YouTube Shorts sync tool."""
+"""Instagram Reels to YouTube Shorts sync tool."""
 
 import argparse
 import logging
@@ -14,7 +14,7 @@ def main():
     load_dotenv()
 
     parser = argparse.ArgumentParser(
-        description="Instoob - Sync Instagram Reels to YouTube Shorts"
+        description="Sync Instagram Reels to YouTube Shorts"
     )
     parser.add_argument(
         "command",

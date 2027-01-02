@@ -1,6 +1,6 @@
 """Optional official Instagram API with Instagram Login media discovery.
 
-When IG_ACCESS_TOKEN is set, the Instoob fork reads the account's own Reels
+When IG_ACCESS_TOKEN is set, this tool reads the account's own Reels
 through Meta's supported graph.instagram.com API instead of the unofficial
 web_profile_info endpoint. The YouTube upload pipeline remains unchanged.
 
@@ -67,7 +67,7 @@ def fetch_reels_official(
     session = requests.Session()
     session.headers.update({
         "Authorization": f"Bearer {access_token}",
-        "User-Agent": "Instoob/1.0",
+        "User-Agent": "ReelsToShorts/1.0",
     })
 
     profile = _get_json(session, f"{GRAPH_API}/me", {"fields": "id,username"})
@@ -170,7 +170,7 @@ def fetch_reels_unified(
     session = requests.Session()
     session.headers.update({
         "Authorization": f"Bearer {access_token}",
-        "User-Agent": "Instoob/1.0",
+        "User-Agent": "ReelsToShorts/1.0",
     })
 
     profile = _get_json(

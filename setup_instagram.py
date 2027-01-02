@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Get your Instagram session ID for instoob.
+"""Get your Instagram session ID for this tool.
 
 How to get it:
 1. Open Instagram in your browser and make sure you're logged in
@@ -15,7 +15,7 @@ import sys
 
 def main():
     print("=" * 50)
-    print("  Instoob - Instagram Session Setup")
+    print("  Instagram Session Setup")
     print("=" * 50)
     print()
     print("Steps:")

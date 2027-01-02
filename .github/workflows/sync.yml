@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: instoob-sync
+  group: reels-sync
   cancel-in-progress: false
 
 jobs:
@@ -84,8 +84,8 @@ jobs:
       - name: Commit sync state
         if: ${{ always() && steps.checkout.outcome == 'success' }}
         run: |
-          git config user.name "instoob-bot"
-          git config user.email "instoob-bot@users.noreply.github.com"
+          git config user.name "chaudhary-99"
+          git config user.email "113928981+chaudhary-99@users.noreply.github.com"
           git add data/synced.json
           if ! git diff --staged --quiet; then
             git commit -m "sync: update reel history [skip ci]"
