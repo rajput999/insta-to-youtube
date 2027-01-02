@@ -1,6 +1,6 @@
 # Instagram Reels -> YouTube Shorts
 instagram:
-  username: "gobraj"
+  username: "go_braj"
   max_reels_per_run: 5
   max_duration: 180         # Seconds. Longer videos are not Shorts, so they are skipped.
   since_date: "2026-12-01"  # Older Reels are ignored
